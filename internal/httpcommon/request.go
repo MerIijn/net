@@ -254,11 +254,30 @@ func EncodeHeaders(ctx context.Context, param EncodeHeadersParam, headerf func(n
 			}
 		}
 
+		// content-length is computed automatically (any caller-supplied value is
+		// skipped by emitField above), so it never appears in req.Header and the
+		// ordering loop can't place it. Real Chrome emits content-length among
+		// the regular headers — for a POST it leads them — so honor the slot the
+		// caller gave "content-length" in Header-Order. If they didn't list it,
+		// fall back to the trailing position (Go's stdlib default).
+		sendCL := shouldSendReqContentLength(req.Method, req.ActualContentLength)
+		clEmitted := false
+		emitContentLength := func() {
+			if sendCL && !clEmitted {
+				f("content-length", strconv.FormatInt(req.ActualContentLength, 10))
+				clEmitted = true
+			}
+		}
+
 		if len(param.HeaderOrder) > 0 {
 			// VibeTLS: emit regular headers in the caller's order (matched
 			// case-insensitively), then any remaining headers in map order.
 			done := make(map[string]bool, len(req.Header))
 			for _, name := range param.HeaderOrder {
+				if asciiEqualFold(name, "content-length") {
+					emitContentLength()
+					continue
+				}
 				for k, vv := range req.Header {
 					if !done[k] && asciiEqualFold(k, name) {
 						emitField(k, vv)
@@ -276,9 +295,7 @@ func EncodeHeaders(ctx context.Context, param EncodeHeadersParam, headerf func(n
 				emitField(k, vv)
 			}
 		}
-		if shouldSendReqContentLength(req.Method, req.ActualContentLength) {
-			f("content-length", strconv.FormatInt(req.ActualContentLength, 10))
-		}
+		emitContentLength() // trailing fallback when not placed via Header-Order
 		if param.AddGzipHeader {
 			f("accept-encoding", "gzip")
 		}
