@@ -146,6 +146,44 @@ type Transport struct {
 	// available to write, and is extended whenever any bytes are written.
 	WriteByteTimeout time.Duration
 
+	// ===========================================================================
+	// VibeTLS fork additions — HTTP/2 fingerprint control.
+	// These let the transport advertise an exact browser fingerprint. They never
+	// affect connection management (reuse/flow-control/GOAWAY/keepalive) — only
+	// the bytes of the initial SETTINGS/WINDOW_UPDATE and the request HEADERS.
+	// ===========================================================================
+
+	// Settings, when non-empty, REPLACES the default initial SETTINGS frame
+	// entirely — both values AND order are sent verbatim, so the advertised
+	// HTTP/2 fingerprint matches the target browser exactly.
+	Settings []Setting
+
+	// ConnectionFlow, when >0, is the connection-level WINDOW_UPDATE increment
+	// sent immediately after SETTINGS (e.g. Chrome's 15663105).
+	ConnectionFlow uint32
+
+	// PseudoHeaderOrder is the order of the :method/:authority/:scheme/:path
+	// pseudo-headers in the request HEADERS block. Empty = library default.
+	PseudoHeaderOrder []string
+
+	// HeaderPriority, when non-nil, stamps every request HEADERS frame with a
+	// PRIORITY flag (Chrome: exclusive dependency on stream 0, weight 255).
+	HeaderPriority *PriorityParam
+
+	// HeaderOrder is the send order of regular (non-pseudo) request headers.
+	// Names not listed are emitted after, in map order. Empty = map order.
+	HeaderOrder []string
+
+	// PathLiteralNoIndex, when true, encodes the :path pseudo-header as an HPACK
+	// literal-without-indexing on static index 4 (Chrome keeps :path out of the
+	// dynamic table).
+	PathLiteralNoIndex bool
+
+	// OnGoAway, if non-nil, is called whenever a GOAWAY frame is received, with
+	// its error code and debug data. Used for GOAWAY diagnostics (distinguishing
+	// graceful NO_ERROR shutdowns from error-code aborts).
+	OnGoAway func(code ErrCode, debug string)
+
 	// CountError, if non-nil, is called on HTTP/2 transport errors.
 	// It's intended to increment a metric for monitoring, such
 	// as an expvar or Prometheus metric.

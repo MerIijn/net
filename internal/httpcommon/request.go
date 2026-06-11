@@ -15,8 +15,8 @@ import (
 	"strconv"
 	"strings"
 
-	"golang.org/x/net/http/httpguts"
 	"golang.org/x/net/http2/hpack"
+	"golang.org/x/net/http/httpguts"
 )
 
 var (
@@ -49,6 +49,18 @@ type EncodeHeadersParam struct {
 	// DefaultUserAgent is the User-Agent header to send when the request
 	// neither contains a User-Agent nor disables it.
 	DefaultUserAgent string
+
+	// PseudoHeaderOrder, when non-empty, is the order in which the request
+	// pseudo-headers (:method/:authority/:scheme/:path/:protocol) are emitted.
+	// Any present pseudo-header not named in the list is emitted afterwards.
+	// VibeTLS fork addition.
+	PseudoHeaderOrder []string
+
+	// HeaderOrder, when non-empty, is the order in which regular (non-pseudo)
+	// request headers are emitted (matched case-insensitively). Headers not
+	// named in the list are emitted afterwards in map order.
+	// VibeTLS fork addition.
+	HeaderOrder []string
 }
 
 // EncodeHeadersResult is the result of EncodeHeaders.
@@ -135,29 +147,57 @@ func EncodeHeaders(ctx context.Context, param EncodeHeadersParam, headerf func(n
 		// target URI (the path-absolute production and optionally a '?' character
 		// followed by the query production, see Sections 3.3 and 3.4 of
 		// [RFC3986]).
-		f(":authority", host)
 		m := req.Method
 		if m == "" {
 			m = "GET"
 		}
-		f(":method", m)
+		// Collect the pseudo-headers present for this request, then emit them in
+		// param.PseudoHeaderOrder (VibeTLS) — defaulting to the library order.
+		type pseudoKV struct{ k, v string }
+		pseudos := []pseudoKV{{":authority", host}, {":method", m}}
 		if !isNormalConnect {
-			f(":path", path)
-			f(":scheme", req.URL.Scheme)
+			pseudos = append(pseudos, pseudoKV{":path", path}, pseudoKV{":scheme", req.URL.Scheme})
 		}
 		if protocol != "" {
-			f(":protocol", protocol)
+			pseudos = append(pseudos, pseudoKV{":protocol", protocol})
+		}
+		if len(param.PseudoHeaderOrder) > 0 {
+			done := make(map[string]bool, len(pseudos))
+			for _, name := range param.PseudoHeaderOrder {
+				for _, p := range pseudos {
+					if p.k == name && !done[p.k] {
+						f(p.k, p.v)
+						done[p.k] = true
+					}
+				}
+			}
+			for _, p := range pseudos { // any not covered by the order
+				if !done[p.k] {
+					f(p.k, p.v)
+				}
+			}
+		} else {
+			for _, p := range pseudos {
+				f(p.k, p.v)
+			}
 		}
 		if trailers != "" {
 			f("trailer", trailers)
 		}
 
 		var didUA bool
-		for k, vv := range req.Header {
+		// emitField applies the per-header rules (skip Host/Content-Length and
+		// connection-specific fields, dedup User-Agent, split Cookie per
+		// RFC 9113 §8.1.2.5) to a single header key.
+		emitField := func(k string, vv []string) {
 			if asciiEqualFold(k, "host") || asciiEqualFold(k, "content-length") {
 				// Host is :authority, already sent.
 				// Content-Length is automatic, set below.
-				continue
+				return
+			} else if asciiEqualFold(k, "header-order") || asciiEqualFold(k, "pheader-order") {
+				// VibeTLS ordering-control headers: consumed during encoding,
+				// never emitted on the wire.
+				return
 			} else if asciiEqualFold(k, "connection") ||
 				asciiEqualFold(k, "proxy-connection") ||
 				asciiEqualFold(k, "transfer-encoding") ||
@@ -167,7 +207,7 @@ func EncodeHeaders(ctx context.Context, param EncodeHeadersParam, headerf func(n
 				// Fields, don't send connection-specific
 				// fields. We have already checked if any
 				// are error-worthy so just ignore the rest.
-				continue
+				return
 			} else if asciiEqualFold(k, "user-agent") {
 				// Match Go's http1 behavior: at most one
 				// User-Agent. If set to nil or empty string,
@@ -175,11 +215,11 @@ func EncodeHeaders(ctx context.Context, param EncodeHeadersParam, headerf func(n
 				// include the default (below).
 				didUA = true
 				if len(vv) < 1 {
-					continue
+					return
 				}
 				vv = vv[:1]
 				if vv[0] == "" {
-					continue
+					return
 				}
 			} else if asciiEqualFold(k, "cookie") {
 				// Per 8.1.2.5 To allow for better compression efficiency, the
@@ -203,14 +243,37 @@ func EncodeHeaders(ctx context.Context, param EncodeHeadersParam, headerf func(n
 						f("cookie", v)
 					}
 				}
-				continue
+				return
 			} else if k == ":protocol" {
 				// :protocol pseudo-header was already sent above.
-				continue
+				return
 			}
 
 			for _, v := range vv {
 				f(k, v)
+			}
+		}
+
+		if len(param.HeaderOrder) > 0 {
+			// VibeTLS: emit regular headers in the caller's order (matched
+			// case-insensitively), then any remaining headers in map order.
+			done := make(map[string]bool, len(req.Header))
+			for _, name := range param.HeaderOrder {
+				for k, vv := range req.Header {
+					if !done[k] && asciiEqualFold(k, name) {
+						emitField(k, vv)
+						done[k] = true
+					}
+				}
+			}
+			for k, vv := range req.Header {
+				if !done[k] {
+					emitField(k, vv)
+				}
+			}
+		} else {
+			for k, vv := range req.Header {
+				emitField(k, vv)
 			}
 		}
 		if shouldSendReqContentLength(req.Method, req.ActualContentLength) {
