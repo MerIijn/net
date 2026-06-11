@@ -81,6 +81,57 @@ func (e *Encoder) WriteField(f HeaderField) error {
 	return err
 }
 
+// WriteFieldNoIndex encodes f as a literal header field WITHOUT indexing
+// (RFC 7541 §6.2.2), reusing a matching name index from the static/dynamic
+// table when one exists. It never adds f to the dynamic table and, unlike the
+// Sensitive flag, uses the without-indexing (0x00) representation rather than
+// never-indexed (0x10). Browsers (Chrome) encode the high-cardinality :path
+// pseudo-header this way to keep it out of the HPACK dynamic table.
+//
+// VibeTLS fork addition.
+func (e *Encoder) WriteFieldNoIndex(f HeaderField) error {
+	e.buf = e.buf[:0]
+
+	if e.tableSizeUpdate {
+		e.tableSizeUpdate = false
+		if e.minSize < e.dynTab.maxSize {
+			e.buf = appendTableSize(e.buf, e.minSize)
+		}
+		e.minSize = uint32Max
+		e.buf = appendTableSize(e.buf, e.dynTab.maxSize)
+	}
+
+	idx, _ := e.searchTable(f)
+	// Prefer the canonical (lowest) static name index: byName records the
+	// newest entry, so for :path it yields index 5 (:path /index.html) where
+	// browsers reference index 4 (:path /). Pin the first static match.
+	if lo := lowestStaticNameIndex(f.Name); lo != 0 {
+		idx = lo
+	}
+	if idx == 0 {
+		e.buf = appendNewName(e.buf, f, false)
+	} else {
+		e.buf = appendIndexedName(e.buf, f, idx, false)
+	}
+	n, err := e.w.Write(e.buf)
+	if err == nil && n != len(e.buf) {
+		err = io.ErrShortWrite
+	}
+	return err
+}
+
+// lowestStaticNameIndex returns the smallest static-table index whose entry
+// name matches, or 0 if the name is not in the static table. VibeTLS fork
+// addition (HPACK static table indices are fixed by RFC 7541 Appendix A).
+func lowestStaticNameIndex(name string) uint64 {
+	for k, hf := range staticTable.ents {
+		if hf.Name == name {
+			return uint64(k + 1)
+		}
+	}
+	return 0
+}
+
 // searchTable searches f in both stable and dynamic header tables.
 // The static header table is searched first. Only when there is no
 // exact match for both name and value, the dynamic header table is

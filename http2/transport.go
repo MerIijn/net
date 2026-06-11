@@ -31,10 +31,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"golang.org/x/net/http/httpguts"
 	"golang.org/x/net/http2/hpack"
-	"golang.org/x/net/idna"
 	"golang.org/x/net/internal/httpcommon"
+	"golang.org/x/net/http/httpguts"
+	"golang.org/x/net/idna"
 )
 
 const (
@@ -169,6 +169,44 @@ type Transport struct {
 	// closed no data can be written to it. The timeout begins when data is
 	// available to write, and is extended whenever any bytes are written.
 	WriteByteTimeout time.Duration
+
+	// ===========================================================================
+	// VibeTLS fork additions — HTTP/2 fingerprint control.
+	// These let the transport advertise an exact browser fingerprint. They never
+	// affect connection management (reuse/flow-control/GOAWAY/keepalive) — only
+	// the bytes of the initial SETTINGS/WINDOW_UPDATE and the request HEADERS.
+	// ===========================================================================
+
+	// Settings, when non-empty, REPLACES the default initial SETTINGS frame
+	// entirely — both values AND order are sent verbatim, so the advertised
+	// HTTP/2 fingerprint matches the target browser exactly.
+	Settings []Setting
+
+	// ConnectionFlow, when >0, is the connection-level WINDOW_UPDATE increment
+	// sent immediately after SETTINGS (e.g. Chrome's 15663105).
+	ConnectionFlow uint32
+
+	// PseudoHeaderOrder is the order of the :method/:authority/:scheme/:path
+	// pseudo-headers in the request HEADERS block. Empty = library default.
+	PseudoHeaderOrder []string
+
+	// HeaderPriority, when non-nil, stamps every request HEADERS frame with a
+	// PRIORITY flag (Chrome: exclusive dependency on stream 0, weight 255).
+	HeaderPriority *PriorityParam
+
+	// HeaderOrder is the send order of regular (non-pseudo) request headers.
+	// Names not listed are emitted after, in map order. Empty = map order.
+	HeaderOrder []string
+
+	// PathLiteralNoIndex, when true, encodes the :path pseudo-header as an HPACK
+	// literal-without-indexing on static index 4 (Chrome keeps :path out of the
+	// dynamic table).
+	PathLiteralNoIndex bool
+
+	// OnGoAway, if non-nil, is called whenever a GOAWAY frame is received, with
+	// its error code and debug data. Used for GOAWAY diagnostics (distinguishing
+	// graceful NO_ERROR shutdowns from error-code aborts).
+	OnGoAway func(code ErrCode, debug string)
 
 	// CountError, if non-nil, is called on HTTP/2 transport errors.
 	// It's intended to increment a metric for monitoring, such
@@ -881,22 +919,36 @@ func (t *Transport) newClientConn(c net.Conn, singleUse bool) (*ClientConn, erro
 		cc.tlsState = &state
 	}
 
-	initialSettings := []Setting{
-		{ID: SettingEnablePush, Val: 0},
-		{ID: SettingInitialWindowSize, Val: uint32(cc.initialStreamRecvWindowSize)},
+	// VibeTLS: when a fingerprint SETTINGS list is configured, send it verbatim
+	// (exact values AND order); otherwise build the library default.
+	var initialSettings []Setting
+	if len(t.Settings) > 0 {
+		initialSettings = t.Settings
+	} else {
+		initialSettings = []Setting{
+			{ID: SettingEnablePush, Val: 0},
+			{ID: SettingInitialWindowSize, Val: uint32(cc.initialStreamRecvWindowSize)},
+		}
+		initialSettings = append(initialSettings, Setting{ID: SettingMaxFrameSize, Val: conf.MaxReadFrameSize})
+		if max := t.maxHeaderListSize(); max != 0 {
+			initialSettings = append(initialSettings, Setting{ID: SettingMaxHeaderListSize, Val: max})
+		}
+		if maxHeaderTableSize != initialHeaderTableSize {
+			initialSettings = append(initialSettings, Setting{ID: SettingHeaderTableSize, Val: maxHeaderTableSize})
+		}
 	}
-	initialSettings = append(initialSettings, Setting{ID: SettingMaxFrameSize, Val: conf.MaxReadFrameSize})
-	if max := t.maxHeaderListSize(); max != 0 {
-		initialSettings = append(initialSettings, Setting{ID: SettingMaxHeaderListSize, Val: max})
-	}
-	if maxHeaderTableSize != initialHeaderTableSize {
-		initialSettings = append(initialSettings, Setting{ID: SettingHeaderTableSize, Val: maxHeaderTableSize})
+
+	// VibeTLS: connection-level WINDOW_UPDATE matches the browser (Chrome 15663105)
+	// when configured; the advertised inbound window is kept consistent with it.
+	connFlow := conf.MaxUploadBufferPerConnection
+	if t.ConnectionFlow > 0 {
+		connFlow = int32(t.ConnectionFlow)
 	}
 
 	cc.bw.Write(clientPreface)
 	cc.fr.WriteSettings(initialSettings...)
-	cc.fr.WriteWindowUpdate(0, uint32(conf.MaxUploadBufferPerConnection))
-	cc.inflow.init(conf.MaxUploadBufferPerConnection + initialWindowSize)
+	cc.fr.WriteWindowUpdate(0, uint32(connFlow))
+	cc.inflow.init(connFlow + initialWindowSize)
 	cc.bw.Flush()
 	if cc.werr != nil {
 		cc.Close()
@@ -1048,6 +1100,19 @@ func (cc *ClientConn) State() ClientConnState {
 		LastIdle:             cc.lastIdle,
 		MaxConcurrentStreams: maxConcurrent,
 	}
+}
+
+// GoAwayError reports the error code and debug data of a GOAWAY frame received
+// on this connection, if any. ok is false if no GOAWAY has been received.
+// VibeTLS fork addition — lets the pool categorize why a connection is being
+// retired (NO_ERROR graceful vs an error-code abort).
+func (cc *ClientConn) GoAwayError() (code ErrCode, debug string, ok bool) {
+	cc.mu.Lock()
+	defer cc.mu.Unlock()
+	if cc.goAway == nil {
+		return 0, "", false
+	}
+	return cc.goAway.ErrCode, cc.goAwayDebug, true
 }
 
 // clientConnIdleState describes the suitability of a client
@@ -1609,8 +1674,14 @@ func (cs *clientStream) encodeAndWriteHeaders(req *http.Request) error {
 	// sent by writeRequestBody below, along with any Trailers,
 	// again in form HEADERS{1}, CONTINUATION{0,})
 	cc.hbuf.Reset()
-	res, err := encodeRequestHeaders(req, cs.requestedGzip, cc.peerMaxHeaderListSize, func(name, value string) {
-		cc.writeHeader(name, value)
+	res, err := encodeRequestHeaders(req, cs.requestedGzip, cc.peerMaxHeaderListSize, cc.t.PseudoHeaderOrder, cc.t.HeaderOrder, func(name, value string) {
+		// VibeTLS: Chrome encodes :path as a literal-without-indexing field to
+		// keep the high-cardinality path out of the HPACK dynamic table.
+		if cc.t.PathLiteralNoIndex && name == ":path" {
+			cc.writeHeaderNoIndex(name, value)
+		} else {
+			cc.writeHeader(name, value)
+		}
 	})
 	if err != nil {
 		return fmt.Errorf("http2: %w", err)
@@ -1625,7 +1696,24 @@ func (cs *clientStream) encodeAndWriteHeaders(req *http.Request) error {
 	return err
 }
 
-func encodeRequestHeaders(req *http.Request, addGzipHeader bool, peerMaxHeaderListSize uint64, headerf func(name, value string)) (httpcommon.EncodeHeadersResult, error) {
+// Request-header keys recognized by the VibeTLS fork to control on-the-wire
+// header ordering per request. They are consumed during encoding and never
+// emitted as actual headers. A per-request value overrides the Transport's
+// (profile-level) default order.
+const (
+	HeaderOrderKey       = "Header-Order"  // order of regular headers
+	PseudoHeaderOrderKey = "PHeader-Order" // order of :pseudo headers
+)
+
+func encodeRequestHeaders(req *http.Request, addGzipHeader bool, peerMaxHeaderListSize uint64, pseudoOrder, headerOrder []string, headerf func(name, value string)) (httpcommon.EncodeHeadersResult, error) {
+	// VibeTLS: a per-request Header-Order / PHeader-Order header overrides the
+	// Transport's default ordering.
+	if v := req.Header[HeaderOrderKey]; len(v) > 0 {
+		headerOrder = v
+	}
+	if v := req.Header[PseudoHeaderOrderKey]; len(v) > 0 {
+		pseudoOrder = v
+	}
 	return httpcommon.EncodeHeaders(req.Context(), httpcommon.EncodeHeadersParam{
 		Request: httpcommon.Request{
 			Header:              req.Header,
@@ -1638,6 +1726,8 @@ func encodeRequestHeaders(req *http.Request, addGzipHeader bool, peerMaxHeaderLi
 		AddGzipHeader:         addGzipHeader,
 		PeerMaxHeaderListSize: peerMaxHeaderListSize,
 		DefaultUserAgent:      defaultUserAgent,
+		PseudoHeaderOrder:     pseudoOrder,
+		HeaderOrder:           headerOrder,
 	}, headerf)
 }
 
@@ -1783,12 +1873,18 @@ func (cc *ClientConn) writeHeaders(streamID uint32, endStream bool, maxFrameSize
 		hdrs = hdrs[len(chunk):]
 		endHeaders := len(hdrs) == 0
 		if first {
-			cc.fr.WriteHeaders(HeadersFrameParam{
+			hp := HeadersFrameParam{
 				StreamID:      streamID,
 				BlockFragment: chunk,
 				EndStream:     endStream,
 				EndHeaders:    endHeaders,
-			})
+			}
+			// VibeTLS: Chrome stamps the HEADERS PRIORITY flag (exclusive
+			// dependency on stream 0, weight 255 on the wire).
+			if cc.t.HeaderPriority != nil {
+				hp.Priority = *cc.t.HeaderPriority
+			}
+			cc.fr.WriteHeaders(hp)
 			first = false
 		} else {
 			cc.fr.WriteContinuation(streamID, endHeaders, chunk)
@@ -2064,6 +2160,16 @@ func (cc *ClientConn) writeHeader(name, value string) {
 		log.Printf("http2: Transport encoding header %q = %q", name, value)
 	}
 	cc.henc.WriteField(hpack.HeaderField{Name: name, Value: value})
+}
+
+// writeHeaderNoIndex encodes a header as an HPACK literal-without-indexing
+// field (it never enters the dynamic table). VibeTLS uses it for :path to
+// match Chrome. VibeTLS fork addition.
+func (cc *ClientConn) writeHeaderNoIndex(name, value string) {
+	if VerboseLogs {
+		log.Printf("http2: Transport encoding header (no-index) %q = %q", name, value)
+	}
+	cc.henc.WriteFieldNoIndex(hpack.HeaderField{Name: name, Value: value})
 }
 
 type resAndError struct {
@@ -2823,6 +2929,9 @@ func (rl *clientConnReadLoop) processGoAway(f *GoAwayFrame) error {
 		}
 	}
 	cc.setGoAway(f)
+	if fn := cc.t.OnGoAway; fn != nil {
+		fn(f.ErrCode, string(f.DebugData()))
+	}
 	return nil
 }
 
