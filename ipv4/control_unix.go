@@ -9,8 +9,8 @@ package ipv4
 import (
 	"unsafe"
 
-	"golang.org/x/net/internal/iana"
-	"golang.org/x/net/internal/socket"
+	"github.com/MerIijn/net/internal/iana"
+	"github.com/MerIijn/net/internal/socket"
 
 	"golang.org/x/sys/unix"
 )

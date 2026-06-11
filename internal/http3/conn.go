@@ -11,7 +11,7 @@ import (
 	"io"
 	"sync"
 
-	"golang.org/x/net/quic"
+	"github.com/MerIijn/net/quic"
 )
 
 type streamHandler interface {

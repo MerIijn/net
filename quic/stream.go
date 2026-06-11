@@ -13,7 +13,7 @@ import (
 	"io"
 	"math"
 
-	"golang.org/x/net/internal/quic/quicwire"
+	"github.com/MerIijn/net/internal/quic/quicwire"
 )
 
 // A Stream is an ordered byte stream.

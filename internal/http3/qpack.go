@@ -10,7 +10,7 @@ import (
 	"errors"
 	"io"
 
-	"golang.org/x/net/http2/hpack"
+	"github.com/MerIijn/net/http2/hpack"
 )
 
 // QPACK (RFC 9204) header compression wire encoding.

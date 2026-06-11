@@ -12,8 +12,8 @@ import (
 	"log"
 	"strings"
 
-	"golang.org/x/net/html"
-	"golang.org/x/net/html/atom"
+	"github.com/MerIijn/net/html"
+	"github.com/MerIijn/net/html/atom"
 )
 
 func ExampleParse() {

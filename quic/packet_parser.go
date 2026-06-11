@@ -6,7 +6,7 @@
 
 package quic
 
-import "golang.org/x/net/internal/quic/quicwire"
+import "github.com/MerIijn/net/internal/quic/quicwire"
 
 // parseLongHeaderPacket parses a QUIC long header packet.
 //

@@ -9,7 +9,7 @@ package quic
 import (
 	"crypto/tls"
 
-	"golang.org/x/net/internal/testcert"
+	"github.com/MerIijn/net/internal/testcert"
 )
 
 func newTestTLSConfig(side connSide) *tls.Config {

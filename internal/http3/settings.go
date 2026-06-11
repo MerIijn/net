@@ -7,7 +7,7 @@
 package http3
 
 import (
-	"golang.org/x/net/internal/quic/quicwire"
+	"github.com/MerIijn/net/internal/quic/quicwire"
 )
 
 const (

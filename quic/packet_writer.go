@@ -9,7 +9,7 @@ package quic
 import (
 	"encoding/binary"
 
-	"golang.org/x/net/internal/quic/quicwire"
+	"github.com/MerIijn/net/internal/quic/quicwire"
 )
 
 // A packetWriter constructs QUIC datagrams.

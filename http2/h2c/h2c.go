@@ -22,8 +22,8 @@ import (
 	"os"
 	"strings"
 
-	"golang.org/x/net/http/httpguts"
-	"golang.org/x/net/http2"
+	"github.com/MerIijn/net/http/httpguts"
+	"github.com/MerIijn/net/http2"
 )
 
 var (

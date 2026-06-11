@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/net/internal/gate"
+	"github.com/MerIijn/net/internal/gate"
 )
 
 func TestGateLockAndUnlock(t *testing.T) {

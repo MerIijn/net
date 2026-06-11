@@ -7,7 +7,7 @@ package idna_test
 import (
 	"fmt"
 
-	"golang.org/x/net/idna"
+	"github.com/MerIijn/net/idna"
 )
 
 func ExampleProfile() {

@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"golang.org/x/net/bpf"
-	"golang.org/x/net/ipv6"
-	"golang.org/x/net/nettest"
+	"github.com/MerIijn/net/bpf"
+	"github.com/MerIijn/net/ipv6"
+	"github.com/MerIijn/net/nettest"
 )
 
 func TestBPF(t *testing.T) {
