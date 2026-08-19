@@ -31,10 +31,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/MerIijn/net/http2/hpack"
-	"github.com/MerIijn/net/internal/httpcommon"
 	"github.com/MerIijn/net/http/httpguts"
+	"github.com/MerIijn/net/http2/hpack"
 	"github.com/MerIijn/net/idna"
+	"github.com/MerIijn/net/internal/httpcommon"
 )
 
 const (
@@ -924,6 +924,16 @@ func (t *Transport) newClientConn(c net.Conn, singleUse bool) (*ClientConn, erro
 	var initialSettings []Setting
 	if len(t.Settings) > 0 {
 		initialSettings = t.Settings
+		// Account for exactly the stream window we advertise. Otherwise the
+		// fingerprint SETTINGS say 6291456 while the receive window stays at the
+		// 4 MiB default -- we would enforce a smaller window than we announced,
+		// and since credit is refreshed at half the window, our WINDOW_UPDATE
+		// increments would be 2 MiB where the browser's are ~3.1 MB.
+		for _, st := range initialSettings {
+			if st.ID == SettingInitialWindowSize && st.Val >= minMaxFrameSize && st.Val <= math.MaxInt32 {
+				cc.initialStreamRecvWindowSize = int32(st.Val)
+			}
+		}
 	} else {
 		initialSettings = []Setting{
 			{ID: SettingEnablePush, Val: 0},

@@ -16,11 +16,23 @@ const inflowMinRefresh = 4 << 10
 type inflow struct {
 	avail  int32
 	unsent int32
+	// minRefresh is the smallest update this flow will send. Go's default is a
+	// flat 4 KiB, which returns credit in a steady dribble: measured against a
+	// local server, downloading 20 MiB produced 4770 WINDOW_UPDATE frames of
+	// 8192 bytes each. Chrome sends 8, at half the window (~3.1 MB per stream,
+	// ~7.9 MB per connection), so init sets the threshold from the window size.
+	// The difference is both an obvious fingerprint and a lot of needless
+	// upstream traffic.
+	minRefresh int32
 }
 
-// init sets the initial window.
+// init sets the initial window, and with it the refresh threshold.
 func (f *inflow) init(n int32) {
 	f.avail = n
+	f.minRefresh = n / 2
+	if f.minRefresh < inflowMinRefresh {
+		f.minRefresh = inflowMinRefresh
+	}
 }
 
 // add adds n bytes to the window, with a maximum window size of max,
@@ -42,7 +54,11 @@ func (f *inflow) add(n int) (connAdd int32) {
 		panic("flow control update exceeds maximum window size")
 	}
 	f.unsent = int32(unsent)
-	if f.unsent < inflowMinRefresh && f.unsent < f.avail {
+	minRefresh := f.minRefresh
+	if minRefresh == 0 {
+		minRefresh = inflowMinRefresh // flow used without init
+	}
+	if f.unsent < minRefresh && f.unsent < f.avail {
 		// If there aren't at least inflowMinRefresh bytes of window to send,
 		// and this update won't at least double the window, buffer the update for later.
 		return 0
