@@ -1267,8 +1267,11 @@ func (cs *clientStream) encodeAndWriteHeaders(req *http.Request) error {
 	cc.hbuf.Reset()
 	res, err := encodeRequestHeaders(req, cs.requestedGzip, cc.peerMaxHeaderListSize, cc.t.PseudoHeaderOrder, cc.t.HeaderOrder, func(name, value string) {
 		// VibeTLS: Chrome encodes :path as a literal-without-indexing field to
-		// keep the high-cardinality path out of the HPACK dynamic table.
-		if cc.t.PathLiteralNoIndex && name == ":path" {
+		// keep the high-cardinality path out of the HPACK dynamic table — except
+		// when the path is one the static table already covers ("/" and
+		// "/index.html"), where it emits the static index instead. Verified
+		// against a real Chrome: for "/" it sends indexed(4), not a literal.
+		if cc.t.PathLiteralNoIndex && name == ":path" && value != "/" && value != "/index.html" {
 			cc.writeHeaderNoIndex(name, value)
 		} else {
 			cc.writeHeader(name, value)
