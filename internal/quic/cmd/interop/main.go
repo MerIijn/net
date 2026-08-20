@@ -23,8 +23,8 @@ import (
 	"path/filepath"
 	"sync"
 
-	"golang.org/x/net/quic"
-	"golang.org/x/net/quic/qlog"
+	"github.com/MerIijn/net/quic"
+	"github.com/MerIijn/net/quic/qlog"
 )
 
 var (

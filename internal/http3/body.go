@@ -14,7 +14,7 @@ import (
 	"strings"
 	"sync"
 
-	"golang.org/x/net/http/httpguts"
+	"github.com/MerIijn/net/http/httpguts"
 )
 
 // extractTrailerFromHeader extracts the "Trailer" header values from a header

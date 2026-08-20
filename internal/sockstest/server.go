@@ -10,8 +10,8 @@ import (
 	"io"
 	"net"
 
-	"golang.org/x/net/internal/socks"
-	"golang.org/x/net/nettest"
+	"github.com/MerIijn/net/internal/socks"
+	"github.com/MerIijn/net/nettest"
 )
 
 // An AuthRequest represents an authentication request.

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"golang.org/x/net/internal/iana"
-	"golang.org/x/net/ipv6"
+	"github.com/MerIijn/net/internal/iana"
+	"github.com/MerIijn/net/ipv6"
 )
 
 var (

@@ -14,8 +14,8 @@ import (
 	"syscall"
 	"testing"
 
-	"golang.org/x/net/internal/socket"
-	"golang.org/x/net/nettest"
+	"github.com/MerIijn/net/internal/socket"
+	"github.com/MerIijn/net/nettest"
 )
 
 func TestUDPDontwait(t *testing.T) {

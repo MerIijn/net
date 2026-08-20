@@ -22,7 +22,7 @@
 // as ordinary bugs, not vulnerabilities.
 //
 // [Go Security Policy]: https://go.dev/security/policy
-package webdav // import "golang.org/x/net/webdav"
+package webdav // import "github.com/MerIijn/net/webdav"
 
 import (
 	"errors"

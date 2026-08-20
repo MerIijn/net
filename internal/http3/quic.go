@@ -8,7 +8,7 @@ import (
 	"crypto/tls"
 	"slices"
 
-	"golang.org/x/net/quic"
+	"github.com/MerIijn/net/quic"
 )
 
 func newQUICConfig(config *quic.Config, tlsConfig *tls.Config) *quic.Config {

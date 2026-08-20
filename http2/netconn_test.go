@@ -17,7 +17,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"golang.org/x/net/internal/gate"
+	"github.com/MerIijn/net/internal/gate"
 )
 
 type synctestNetListener struct {

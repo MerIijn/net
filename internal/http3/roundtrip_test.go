@@ -19,7 +19,7 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"golang.org/x/net/quic"
+	"github.com/MerIijn/net/quic"
 )
 
 func TestRoundTripSimple(t *testing.T) {

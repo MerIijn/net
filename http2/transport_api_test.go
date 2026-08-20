@@ -24,7 +24,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"golang.org/x/net/http2"
+	"github.com/MerIijn/net/http2"
 )
 
 func synctestTestRoundTrip(t *testing.T, f func(t *testing.T, mode roundTripTestMode)) {

@@ -19,7 +19,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"golang.org/x/net/http2"
+	"github.com/MerIijn/net/http2"
 )
 
 // TestAPIServerMaxConcurrentStreams tests the Server.MaxConcurrentStreams field.

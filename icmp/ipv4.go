@@ -9,7 +9,7 @@ import (
 	"net"
 	"runtime"
 
-	"golang.org/x/net/ipv4"
+	"github.com/MerIijn/net/ipv4"
 )
 
 // freebsdVersion is set in sys_freebsd.go.

@@ -3,7 +3,7 @@ package http2_test
 import (
 	"crypto/tls"
 
-	"golang.org/x/net/internal/testcert"
+	"github.com/MerIijn/net/internal/testcert"
 )
 
 var (

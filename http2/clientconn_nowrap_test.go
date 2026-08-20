@@ -12,7 +12,7 @@ package http2_test
 import (
 	"testing/synctest"
 
-	"golang.org/x/net/http2"
+	"github.com/MerIijn/net/http2"
 )
 
 const wrappedAPI = false

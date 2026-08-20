@@ -17,7 +17,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	. "golang.org/x/net/http2"
+	. "github.com/MerIijn/net/http2"
 )
 
 func TestServer_Push_Success(t *testing.T) { synctestTest(t, testServer_Push_Success) }

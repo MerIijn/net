@@ -10,7 +10,7 @@ import (
 	"reflect"
 	_ "unsafe" // for linkname
 
-	. "golang.org/x/net/internal/http3"
+	. "github.com/MerIijn/net/internal/http3"
 )
 
 //go:linkname registerServer net/http_test.registerHTTP3Server

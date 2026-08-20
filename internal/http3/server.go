@@ -20,9 +20,9 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/net/http/httpguts"
-	"golang.org/x/net/internal/httpcommon"
-	"golang.org/x/net/quic"
+	"github.com/MerIijn/net/http/httpguts"
+	"github.com/MerIijn/net/internal/httpcommon"
+	"github.com/MerIijn/net/quic"
 )
 
 // A server is an HTTP/3 server.

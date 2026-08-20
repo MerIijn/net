@@ -21,8 +21,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"golang.org/x/net/internal/quic/quicwire"
-	"golang.org/x/net/quic"
+	"github.com/MerIijn/net/internal/quic/quicwire"
+	"github.com/MerIijn/net/quic"
 )
 
 // requestHeader is a helper function to make sure that all required

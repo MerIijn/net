@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"golang.org/x/net/http/httpproxy"
+	"github.com/MerIijn/net/http/httpproxy"
 )
 
 type proxyForURLTest struct {

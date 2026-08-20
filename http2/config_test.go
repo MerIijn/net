@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	. "golang.org/x/net/http2"
+	. "github.com/MerIijn/net/http2"
 )
 
 func TestConfigServerSettings(t *testing.T) { synctestTest(t, testConfigServerSettings) }

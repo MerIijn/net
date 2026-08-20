@@ -14,8 +14,8 @@ import (
 	"testing"
 	"testing/synctest"
 
-	. "golang.org/x/net/http2"
-	"golang.org/x/net/http2/hpack"
+	. "github.com/MerIijn/net/http2"
+	"github.com/MerIijn/net/http2/hpack"
 )
 
 type testConnFramer struct {

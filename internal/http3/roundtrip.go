@@ -14,8 +14,8 @@ import (
 	"strings"
 	"sync"
 
-	"golang.org/x/net/http/httpguts"
-	"golang.org/x/net/internal/httpcommon"
+	"github.com/MerIijn/net/http/httpguts"
+	"github.com/MerIijn/net/internal/httpcommon"
 )
 
 type roundTripState struct {

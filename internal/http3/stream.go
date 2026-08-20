@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/net/quic"
+	"github.com/MerIijn/net/quic"
 )
 
 // A stream wraps a QUIC stream, providing methods to read/write various values.

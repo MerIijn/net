@@ -12,7 +12,7 @@ import (
 )
 
 func TestLegacy(t *testing.T) {
-	goTest(t, "-tags=http2legacy", "golang.org/x/net/http2")
+	goTest(t, "-tags=http2legacy", "github.com/MerIijn/net/http2")
 }
 
 // TestSuccess is a no-op test for confirming we can re-run "go test".

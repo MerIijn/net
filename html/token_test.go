@@ -19,7 +19,7 @@ import (
 	"strings"
 	"testing"
 
-	"golang.org/x/net/html/atom"
+	"github.com/MerIijn/net/html/atom"
 )
 
 // https://github.com/golang/go/issues/58246

@@ -15,7 +15,7 @@
 //
 // To create HTTP/1 or HTTP/2 connections, see
 // [http.Transport.NewClientConn].
-package http2 // import "golang.org/x/net/http2"
+package http2 // import "github.com/MerIijn/net/http2"
 
 import (
 	"bufio"
@@ -31,7 +31,7 @@ import (
 	"sync"
 	"time"
 
-	"golang.org/x/net/http/httpguts"
+	"github.com/MerIijn/net/http/httpguts"
 )
 
 var (

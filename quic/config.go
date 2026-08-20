@@ -10,7 +10,7 @@ import (
 	"math"
 	"time"
 
-	"golang.org/x/net/internal/quic/quicwire"
+	"github.com/MerIijn/net/internal/quic/quicwire"
 )
 
 // A Config structure configures a QUIC endpoint.

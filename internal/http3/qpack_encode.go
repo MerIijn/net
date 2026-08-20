@@ -5,7 +5,7 @@
 package http3
 
 import (
-	"golang.org/x/net/internal/httpcommon"
+	"github.com/MerIijn/net/internal/httpcommon"
 )
 
 type qpackEncoder struct {

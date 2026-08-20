@@ -15,7 +15,7 @@ import (
 	"net/url"
 	"sync"
 
-	"golang.org/x/net/quic"
+	"github.com/MerIijn/net/quic"
 )
 
 // A transport is an HTTP/3 transport.

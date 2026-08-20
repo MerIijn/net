@@ -1,4 +1,4 @@
-module golang.org/x/net
+module github.com/MerIijn/net
 
 go 1.25.0
 

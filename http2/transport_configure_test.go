@@ -11,7 +11,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	. "golang.org/x/net/http2"
+	. "github.com/MerIijn/net/http2"
 )
 
 // TestConfigureTransportEnablesHTTP2 verifies that ConfigureTransport and

@@ -10,7 +10,7 @@ import (
 	"os"
 	"syscall"
 
-	"golang.org/x/net/route"
+	"github.com/MerIijn/net/route"
 	"golang.org/x/sys/unix"
 )
 

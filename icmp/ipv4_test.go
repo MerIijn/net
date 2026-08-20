@@ -10,7 +10,7 @@ import (
 	"runtime"
 	"testing"
 
-	"golang.org/x/net/ipv4"
+	"github.com/MerIijn/net/ipv4"
 	"golang.org/x/sys/cpu"
 )
 

@@ -15,8 +15,8 @@ import (
 	"strconv"
 	"strings"
 
-	"golang.org/x/net/http2/hpack"
-	"golang.org/x/net/http/httpguts"
+	"github.com/MerIijn/net/http2/hpack"
+	"github.com/MerIijn/net/http/httpguts"
 )
 
 var (

@@ -20,7 +20,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"golang.org/x/net/idna"
+	"github.com/MerIijn/net/idna"
 )
 
 // Config holds configuration for HTTP proxy settings. See

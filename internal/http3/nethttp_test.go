@@ -18,8 +18,8 @@ import (
 
 	_ "unsafe" // for linkname
 
-	"golang.org/x/net/internal/http3"
-	"golang.org/x/net/internal/testcert"
+	"github.com/MerIijn/net/internal/http3"
+	"github.com/MerIijn/net/internal/testcert"
 )
 
 //go:linkname protocolSetHTTP3
