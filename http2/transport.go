@@ -1475,9 +1475,19 @@ func (cc *ClientConn) awaitOpenSlotForStreamLocked(cs *clientStream) error {
 func (cc *ClientConn) writeHeaders(streamID uint32, endStream bool, maxFrameSize int, hdrs []byte) error {
 	first := true // first frame written (HEADERS is first, then CONTINUATION)
 	for len(hdrs) > 0 && cc.werr == nil {
+		// The priority fields sit in the HEADERS payload ahead of the fragment,
+		// so they count against the frame size. Slicing the fragment at the full
+		// maximum and then stamping priority on top produced a first frame five
+		// bytes over the peer's limit, which a strict server answers with
+		// FRAME_SIZE_ERROR. Only reachable once a header block is large enough to
+		// need splitting at all -- a few kilobytes of cookies will do it.
+		limit := maxFrameSize
+		if first && cc.t.HeaderPriority != nil {
+			limit -= 5
+		}
 		chunk := hdrs
-		if len(chunk) > maxFrameSize {
-			chunk = chunk[:maxFrameSize]
+		if len(chunk) > limit {
+			chunk = chunk[:limit]
 		}
 		hdrs = hdrs[len(chunk):]
 		endHeaders := len(hdrs) == 0
