@@ -1483,7 +1483,14 @@ func (cc *ClientConn) writeHeaders(streamID uint32, endStream bool, maxFrameSize
 		// need splitting at all -- a few kilobytes of cookies will do it.
 		limit := maxFrameSize
 		if first && cc.t.HeaderPriority != nil {
-			limit -= 5
+			// Chrome caps its first HEADERS payload ten bytes below the limit --
+			// measured at 16374 against a 16384 maximum, constant across blocks
+			// of different sizes -- and the five priority fields sit inside that
+			// payload ahead of the fragment. Reserving only the five bytes the
+			// priority fields occupy is correct on the wire but still leaves our
+			// first frame ten bytes fuller than Chrome's, which is visible on any
+			// request whose headers need splitting.
+			limit -= 15
 		}
 		chunk := hdrs
 		if len(chunk) > limit {
