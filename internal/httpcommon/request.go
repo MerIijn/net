@@ -15,8 +15,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/MerIijn/net/http2/hpack"
 	"github.com/MerIijn/net/http/httpguts"
+	"github.com/MerIijn/net/http2/hpack"
 )
 
 var (
@@ -194,8 +194,9 @@ func EncodeHeaders(ctx context.Context, param EncodeHeadersParam, headerf func(n
 				// Host is :authority, already sent.
 				// Content-Length is automatic, set below.
 				return
-			} else if asciiEqualFold(k, "header-order") || asciiEqualFold(k, "pheader-order") {
-				// VibeTLS ordering-control headers: consumed during encoding,
+			} else if asciiEqualFold(k, "header-order") || asciiEqualFold(k, "pheader-order") ||
+				asciiEqualFold(k, "http2-priority") {
+				// VibeTLS control headers: consumed while encoding the request,
 				// never emitted on the wire.
 				return
 			} else if asciiEqualFold(k, "connection") ||

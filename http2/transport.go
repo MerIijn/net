@@ -28,6 +28,7 @@ import (
 	"net/http/httptrace"
 	"net/textproto"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -1295,7 +1296,7 @@ func (cs *clientStream) encodeAndWriteHeaders(req *http.Request) error {
 	// Write the request.
 	endStream := !res.HasBody && !res.HasTrailers
 	cs.sentHeaders = true
-	err = cc.writeHeaders(cs.ID, endStream, int(cc.maxFrameSize), hdrs)
+	err = cc.writeHeaders(cs.ID, endStream, int(cc.maxFrameSize), hdrs, requestPriority(req))
 	traceWroteHeaders(cs.trace)
 	return err
 }
@@ -1472,7 +1473,44 @@ func (cc *ClientConn) awaitOpenSlotForStreamLocked(cs *clientStream) error {
 }
 
 // requires cc.wmu be held
-func (cc *ClientConn) writeHeaders(streamID uint32, endStream bool, maxFrameSize int, hdrs []byte) error {
+// PriorityKey is the request header naming a per-request HEADERS priority, in
+// the form "weight,dep,excl" -- for example "219,1,1". It is stripped before
+// the request goes out, like the other control headers.
+const PriorityKey = "Http2-Priority"
+
+// requestPriority reads a per-request HEADERS priority from the request's
+// control header, if it set one.
+//
+// A browser does not weight every request alike: Chrome sends its document at
+// weight 255 depending on the root, and subresources at a lower weight
+// depending on streams already open, building a tree. A transport-wide setting
+// can only ever produce the first of those, so a caller reproducing a page load
+// needs to say so per request.
+//
+// The value is "weight,dep,excl", e.g. "219,1,1". Absent or unparsable, the
+// transport-wide setting applies.
+func requestPriority(req *http.Request) *PriorityParam {
+	if req == nil || req.Header == nil {
+		return nil
+	}
+	v := req.Header.Get(PriorityKey)
+	if v == "" {
+		return nil
+	}
+	parts := strings.Split(v, ",")
+	if len(parts) != 3 {
+		return nil
+	}
+	weight, err1 := strconv.Atoi(strings.TrimSpace(parts[0]))
+	dep, err2 := strconv.Atoi(strings.TrimSpace(parts[1]))
+	excl := strings.TrimSpace(parts[2]) == "1"
+	if err1 != nil || err2 != nil || weight < 0 || weight > 255 || dep < 0 {
+		return nil
+	}
+	return &PriorityParam{StreamDep: uint32(dep), Exclusive: excl, Weight: uint8(weight)}
+}
+
+func (cc *ClientConn) writeHeaders(streamID uint32, endStream bool, maxFrameSize int, hdrs []byte, prio *PriorityParam) error {
 	first := true // first frame written (HEADERS is first, then CONTINUATION)
 	for len(hdrs) > 0 && cc.werr == nil {
 		// The priority fields sit in the HEADERS payload ahead of the fragment,
@@ -1482,7 +1520,10 @@ func (cc *ClientConn) writeHeaders(streamID uint32, endStream bool, maxFrameSize
 		// FRAME_SIZE_ERROR. Only reachable once a header block is large enough to
 		// need splitting at all -- a few kilobytes of cookies will do it.
 		limit := maxFrameSize
-		if first && cc.t.HeaderPriority != nil {
+		if prio == nil {
+			prio = cc.t.HeaderPriority
+		}
+		if first && prio != nil {
 			// Chrome caps its first HEADERS payload ten bytes below the limit --
 			// measured at 16374 against a 16384 maximum, constant across blocks
 			// of different sizes -- and the five priority fields sit inside that
@@ -1505,10 +1546,11 @@ func (cc *ClientConn) writeHeaders(streamID uint32, endStream bool, maxFrameSize
 				EndStream:     endStream,
 				EndHeaders:    endHeaders,
 			}
-			// VibeTLS: Chrome stamps the HEADERS PRIORITY flag (exclusive
-			// dependency on stream 0, weight 255 on the wire).
-			if cc.t.HeaderPriority != nil {
-				hp.Priority = *cc.t.HeaderPriority
+			// VibeTLS: Chrome stamps the HEADERS PRIORITY flag. The default is
+			// its document priority (exclusive, depending on the root, weight
+			// 255); a request may override it to reproduce a subresource.
+			if prio != nil {
+				hp.Priority = *prio
 			}
 			cc.fr.WriteHeaders(hp)
 			first = false
@@ -1706,7 +1748,7 @@ func (cs *clientStream) writeRequestBody(req *http.Request) (err error) {
 	// Two ways to send END_STREAM: either with trailers, or
 	// with an empty DATA frame.
 	if len(trls) > 0 {
-		err = cc.writeHeaders(cs.ID, true, maxFrameSize, trls)
+		err = cc.writeHeaders(cs.ID, true, maxFrameSize, trls, nil) // trailers carry no priority
 	} else {
 		err = cc.fr.WriteData(cs.ID, true, nil)
 	}
