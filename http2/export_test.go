@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style
 // license that can be found in the LICENSE file.
 
-//go:build !(go1.27 && !http2legacy)
+//go:build !http2wrap
 
 package http2
 
@@ -232,6 +232,9 @@ func NewNoDialClientConnPool() ClientConnPool {
 	return noDialClientConnPool{new(clientConnPool)}
 }
 
+// EncodeRequestHeaders keeps the upstream signature. The fork's own
+// encodeRequestHeaders takes the pseudo-header and header orders as well; a test
+// helper that names neither wants the default ordering, which is what nil gives.
 func EncodeRequestHeaders(req *http.Request, addGzipHeader bool, peerMaxHeaderListSize uint64, headerf func(name, value string)) (httpcommon.EncodeHeadersResult, error) {
-	return encodeRequestHeaders(req, addGzipHeader, peerMaxHeaderListSize, headerf)
+	return encodeRequestHeaders(req, addGzipHeader, peerMaxHeaderListSize, nil, nil, headerf)
 }
